@@ -13,10 +13,18 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
       - run: npm install
+      - name: Fetch Vladivostok stops and routes (OpenStreetMap)
+        run: node scripts/fetch-data.js
+        continue-on-error: true
       - run: npx cap add android
+      - name: App icon
+        run: |
+          node scripts/make-icon.js
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
+        continue-on-error: true
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: vladivostok-bus-apk
+          name: transport-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
