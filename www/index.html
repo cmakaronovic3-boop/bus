@@ -38,6 +38,7 @@ select option{color:#000}
 </div>
 <div id="info" style="display:none"><div class="card"><input id="iq" placeholder="Номер маршрута или остановка…" autocomplete="off"><div class="tabs" style="margin:12px 0 0"><div class="ft on" data-f="all">Все</div><div class="ft" data-f="bus">Автобусы</div><div class="ft" data-f="tram">Трамваи</div></div></div><div class="card" id="ilist"></div></div>
 <div class="note">Время считается по расписанию (Bustime, OpenStreetMap), а не по GPS автобуса.</div>
+<script src="clean.js"></script>
 <script src="info.js"></script>
 <script>
 // Данные: маршруты → остановки, интервал (мин), первый рейс (мин от полуночи), последний
@@ -133,7 +134,7 @@ $('stop').oninput=()=>{const q=$('stop').value.trim().toLowerCase(),m=q?STOPS.fi
 function setStops(){const s=new Set();for(const r of Object.values(ROUTES))if((r.t||'bus')===mode)r.stops.forEach(x=>s.add(x));(mode==='tram'?TEXTRA:EXTRA).forEach(x=>s.add(x));STOPS=[...s].sort((a,b)=>a.localeCompare(b,'ru'))}
 function setMode(m){mode=m;bus=null;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.m===m));$('lb').textContent=T[m].lb+' (необязательно)';setStops();$('stop').value=m==='bus'&&STOPS.includes('Железнодорожный вокзал')?'Железнодорожный вокзал':STOPS[0]||'';$('res').replaceChildren();renderBus()}
 async function init(){
- try{const d=await (await fetch('data.json')).json();if(d.routes&&Object.keys(d.routes).length){ROUTES=d.routes;LIVE=true}if(d.stops)EXTRA=d.stops;if(d.tstops)TEXTRA=d.tstops}catch(e){}
+ try{const d=await (await fetch('data.json')).json();if(d.routes&&Object.keys(d.routes).length){const c=CLEAN.cleanRoutes(d.routes);if(Object.keys(c).length){ROUTES=c;LIVE=true}}if(d.stops)EXTRA=CLEAN.cleanNames(d.stops);if(d.tstops)TEXTRA=CLEAN.cleanNames(d.tstops)}catch(e){}
  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>t.dataset.m==='info'?showInfo():(setInfo(false),setMode(t.dataset.m)));
  initInfo();
  setMode('bus');setInterval(()=>{if(!info){renderTimes();tickMap()}},1000);

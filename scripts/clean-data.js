@@ -1,23 +1,9 @@
-// Чистка www/data.json: единые номера маршрутов (латиница → кириллица), без дублей и мусорных остановок
+// Чистка www/data.json: единые номера маршрутов, без дублей и мусорных остановок («Текущее время в населённом пункте»)
 const fs=require('fs');
-const M={A:'А',B:'В',C:'С',D:'Д',E:'Е',H:'Н',K:'К',M:'М',O:'О',P:'Р',T:'Т',X:'Х',Y:'У'};
-const nk=s=>s.toUpperCase().replace(/\s/g,'').replace(/[ABCDEHKMOPTXY]/g,c=>M[c]);
-const bad=/текущее время|населенном пункте/i;
-const clean=a=>a.filter(n=>n&&!bad.test(n)).filter((n,i,r)=>n!==r[i-1]);
+const {cleanRoutes,cleanNames}=require('../www/clean.js');
 let d;try{d=JSON.parse(fs.readFileSync('www/data.json','utf8'))}catch(e){process.exit(0)}
-const out={};
-for(const[k,v]of Object.entries(d.routes||{})){
-  if(v.d){
-    v.d=v.d.map(q=>({...q,stops:clean(q.stops)})).filter(q=>q.stops.length>1);
-    if(!v.d.length)continue;
-    v.stops=[...new Set(v.d.flatMap(q=>q.stops))];
-  }else{
-    v.stops=clean(v.stops);
-    if(v.stops.length<2)continue;
-  }
-  const n=nk(k);
-  if(!out[n]||(v.d&&!out[n].d))out[n]=v;
-}
-d.routes=out;
+d.routes=cleanRoutes(d.routes);
+d.stops=[...new Set(cleanNames(d.stops))];
+d.tstops=[...new Set(cleanNames(d.tstops))];
 fs.writeFileSync('www/data.json',JSON.stringify(d));
-console.log(Object.keys(out).length+' routes after cleanup');
+console.log(Object.keys(d.routes).length+' routes after cleanup');

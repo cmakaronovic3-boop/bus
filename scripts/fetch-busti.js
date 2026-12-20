@@ -1,5 +1,6 @@
 // Подтягивает реальные расписания и остановки маршрутов Владивостока с ru.busti.me → дополняет www/data.json
 const fs=require('fs');
+const {cleanNames}=require('../www/clean.js');
 const BASE='https://ru.busti.me';
 const UA={'User-Agent':'vlad-transport-app (personal project, low rate)'};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -18,7 +19,7 @@ function parse(html){
   const m=title.match(/(Автобус|Трамвай|Троллейбус)\s+(\S+)/);
   if(!m||m[1]==='Троллейбус')return null;
   const tram=m[1]==='Трамвай',key=(tram?'Т':'')+m[2].toUpperCase();
-  html=html.replace(/Текущее время[\s\S]{0,80}?\d{1,2}:\d{2}/g,'');
+  html=html.replace(/Текущее\s+время[\s\S]{0,200}?\d{1,2}:\d{2}/gi,'');
   const a=html.indexOf('Остановки маршрута'),b=html.indexOf('Популярные маршруты');
   if(a<0)return null;
   const T=+((html.match(/Время в пути:\s*(\d+)\s*мин/)||[])[1]||0);
@@ -36,7 +37,7 @@ function parse(html){
       g.prev=t;g.times.push(t);
     }else if(g){
       const nm=x[1].split(/<[^>]*>|\n/).map(t=>t.trim()).filter(Boolean)[0];
-      if(nm&&g.stops[g.stops.length-1]!==nm)g.stops.push(nm);
+      if(nm&&g.stops[g.stops.length-1]!==nm&&cleanNames([nm]).length)g.stops.push(nm);
     }
     prevEnd=re.lastIndex;
   }
@@ -45,7 +46,8 @@ function parse(html){
   const d=ok.map((q,i)=>{
     let label=q.label;
     if(!label&&ok.length===2)label=ok[1-i].stops[ok[1-i].stops.length-1];
-    const stops=label&&label!==q.stops[0]?[label,...q.stops]:q.stops;
+    // у трамваев подпись над расписанием — улица/направление, а не остановка: не добавляем её в список
+    const stops=!tram&&label&&label!==q.stops[0]&&cleanNames([label]).length?[label,...q.stops]:q.stops;
     return{stops,times:q.times,T:T||Math.round(stops.length*2.5)};
   });
   return{key,route:{t:tram?'tram':'bus',d,stops:[...new Set(d.flatMap(q=>q.stops))],h:15,s:360,e:1380}};
