@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Автобусы Владивостока</title>
+<style>
+:root{--bg1:#0f2027;--bg2:#203a43;--bg3:#2c5364;--card:#111113;--tx:#fff;--mut:#8a8f98;--ac:#4fd1c5;--ac2:#63b3ed}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,Roboto,sans-serif;color:var(--tx);background:#000;padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
+header{padding:28px 0 18px}
+h1{margin:0;font-size:28px;letter-spacing:-.5px}
+h1 span{background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;color:transparent}
+.sub{color:var(--mut);margin-top:4px;font-size:14px}
+.card{background:var(--card);border:1px solid #232327;border-radius:22px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin-bottom:10px}
+select{width:100%;padding:14px;border-radius:14px;border:1px solid #2a2a2f;background:#000;color:#fff;font-size:16px;appearance:none}
+select option{color:#000}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{min-width:58px;text-align:center;padding:12px 16px;border-radius:14px;font-size:18px;font-weight:700;background:#000;border:1px solid #2a2a2f;color:#fff;cursor:pointer;transition:.2s}
+.chip.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#04222a;border-color:transparent;transform:scale(1.06);box-shadow:0 0 24px rgba(79,209,197,.4)}
+.big{text-align:center;padding:26px 10px}
+.big .n{font-size:64px;font-weight:800;line-height:1;background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;color:transparent}
+.big .u{color:var(--mut);margin-top:6px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:13px 4px;border-top:1px solid #232327}
+.row b{font-size:18px}.row span{color:var(--mut)}
+.note{color:var(--mut);font-size:12px;text-align:center;padding:6px 0 24px}
+</style></head><body>
+<header><h1>🚌 Автобусы <span>Владивостока</span></h1><div class="sub">Выбери остановку и автобус</div></header>
+<div class="card"><label>Остановка</label><select id="stop"></select></div>
+<div class="card"><label>Автобус (необязательно)</label><div class="chips" id="bus"></div></div>
+<div class="card" style="padding:8px"><svg id="map" viewBox="0 0 340 250" style="width:100%;display:block;border-radius:16px"></svg></div>
+<div class="card big"><div class="n" id="n">—</div><div class="u" id="u">до прибытия</div></div>
+<div class="card" id="list"></div>
+<div class="note">Расписание ориентировочное. Подключение реального API — в функции <code>getArrivals()</code>.</div>
+<script>
+// Данные: маршруты → остановки, интервал (мин), первый рейс (мин от полуночи), последний
+const ROUTES={
+ "15":{h:12,s:6*60,e:23*60,stops:["Железнодорожный вокзал","Центральная площадь","Некрасовская","Спортивная гавань","Баляева"]},
+ "31":{h:10,s:5*60+40,e:23*60,stops:["Железнодорожный вокзал","Центральная площадь","Светланская","Первая Речка","Вторая Речка","Тихая"]},
+ "41":{h:15,s:6*60+10,e:22*60+30,stops:["Центральная площадь","Океанский проспект","Луговая","Спортивная гавань","Эгершельд"]},
+ "7":{h:9,s:5*60+30,e:23*60+20,stops:["Железнодорожный вокзал","Светланская","Некрасовская","Первая Речка","Баляева"]},
+ "26":{h:14,s:6*60,e:22*60,stops:["Вторая Речка","Тихая","Луговая","Океанский проспект","Центральная площадь"]},
+ "60":{h:20,s:6*60+30,e:21*60+30,stops:["Железнодорожный вокзал","Эгершельд","Спортивная гавань","Тихая"]}
+};
+const STOPS=[...new Set(Object.values(ROUTES).flatMap(r=>r.stops))].sort((a,b)=>a.localeCompare(b,'ru'));
+const $=id=>document.getElementById(id);
+let bus=null;
+function getArrivals(stop,route){ // ← заменить на запрос к реальному API
+ const r=ROUTES[route],off=r.stops.indexOf(stop)*3,d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,out=[];
+ for(let t=r.s+off;t<=r.e+off&&out.length<5;t+=r.h) if(t>=now-0.5) out.push(t);
+ return out.map(t=>({f:Math.max(0,t-now),min:Math.max(0,Math.round(t-now)),at:String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')}));
+}
+function busesAt(s){return Object.keys(ROUTES).filter(k=>ROUTES[k].stops.includes(s))}
+function renderBus(){
+ const list=busesAt($('stop').value);
+ if(!list.includes(bus))bus=null;
+ $('bus').innerHTML=list.map(b=>`<div class="chip ${b===bus?'on':''}" data-b="${b}">${b}</div>`).join('');
+ $('bus').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{bus=bus===c.dataset.b?null:c.dataset.b;renderBus()});
+ renderTimes();buildMap();tickMap();
+}
+function all(st){return busesAt(st).map(b=>({b,a:getArrivals(st,b)[0]})).filter(x=>x.a).sort((x,y)=>x.a.f-y.a.f)}
+function eff(){const st=$('stop').value;if(bus)return bus;const l=all(st);return l.length?l[0].b:busesAt(st)[0]}
+function renderTimes(){
+ const st=$('stop').value;
+ if(bus){
+  const a=getArrivals(st,bus);
+  if(!a.length){$('n').textContent='—';$('u').textContent='сегодня рейсов больше нет';$('list').innerHTML='';return}
+  $('n').textContent=a[0].min===0?'сейчас':a[0].min;
+  $('u').textContent=a[0].min===0?'автобус '+bus+' на остановке':'мин до автобуса '+bus;
+  $('list').innerHTML='<label>Ближайшие рейсы</label>'+a.map(x=>`<div class="row"><b>${x.at}</b><span>через ${x.min} мин</span></div>`).join('');
+ }else{
+  const l=all(st);
+  if(!l.length){$('n').textContent='—';$('u').textContent='сегодня рейсов больше нет';$('list').innerHTML='';return}
+  const f=l[0];
+  $('n').textContent=f.a.min===0?'сейчас':f.a.min;
+  $('u').textContent=f.a.min===0?'автобус '+f.b+' на остановке':'мин до ближайшего: автобус '+f.b;
+  $('list').innerHTML='<label>Все автобусы на остановке</label>'+l.map(x=>`<div class="row"><b>№ ${x.b}</b><span>${x.a.at} · через ${x.a.min} мин</span></div>`).join('');
+ }
+}
+
+const PATH="M24 214 C70 214 60 130 120 138 S190 210 230 150 S290 70 318 40";
+let MP={},cur=null;
+const cut=(t,k=15)=>t.length>k?t.slice(0,k-1)+'…':t;
+function buildMap(){
+ cur=eff();const m=$('map'),r=ROUTES[cur],n=r.stops.length,idx=r.stops.indexOf($('stop').value);
+ m.innerHTML=`<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#17171a"/></pattern></defs>
+ <rect width="340" height="250" fill="#050506"/><rect width="340" height="250" fill="url(#g)"/>
+ <path d="M190 250C230 205 290 235 340 195V250Z" fill="#0b1c24"/>
+ <path id="road" d="${PATH}" fill="none" stroke="#1f1f23" stroke-width="12" stroke-linecap="round"/>
+ <path id="prog" d="${PATH}" fill="none" stroke="#4fd1c5" stroke-width="4" stroke-linecap="round"/>`;
+ const road=$('road'),L=road.getTotalLength(),pts=[];let h='';
+ r.stops.forEach((st,i)=>{
+  const p=road.getPointAtLength(L*i/(n-1));pts.push(p);
+  const sel=i===idx,show=sel||i===0||i===n-1,up=i%2===0;
+  if(sel)h+=`<circle cx="${p.x}" cy="${p.y}" r="9" fill="none" stroke="#4fd1c5"><animate attributeName="r" values="9;24" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>`;
+  h+=`<circle id="s${i}" cx="${p.x}" cy="${p.y}" r="${sel?8:5}" fill="#2a2a2f" stroke="${sel?'#fff':'#000'}" stroke-width="2"/>`;
+  if(show){const a=p.x<90?'start':p.x>250?'end':'middle';
+   h+=`<text x="${p.x}" y="${p.y+(up?-17:24)}" text-anchor="${a}" font-size="${sel?11:9}" font-weight="${sel?700:400}" fill="${sel?'#fff':'#8a8f98'}">${cut(st)}</text>`;}
+ });
+ h+=`<g id="bg" style="transition:transform 1s linear"><circle r="17" fill="#4fd1c5" opacity=".2"/><circle r="12" fill="#4fd1c5"/><text y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#04222a">${cur}</text></g>`;
+ m.insertAdjacentHTML('beforeend',h);
+ MP={road,L,n,idx};
+}
+function tickMap(){
+ if(!MP.road)return;
+ if(eff()!==cur){buildMap()}
+ const a=getArrivals($('stop').value,cur)[0],{road,L,n,idx}=MP;
+ let fr=a?(idx-a.f/3)/(n-1):0;fr=Math.max(0,Math.min(idx/(n-1),fr));
+ const p=road.getPointAtLength(L*fr);
+ $('bg').style.transform=`translate(${p.x}px,${p.y}px)`;
+ $('bg').style.opacity=a?1:.25;
+ $('prog').setAttribute('stroke-dasharray',`${L*fr} ${L}`);
+ for(let i=0;i<n;i++)$('s'+i).setAttribute('fill',fr*(n-1)>=i-0.01?'#4fd1c5':'#2a2a2f');
+}
+$('stop').innerHTML=STOPS.map(s=>`<option>${s}</option>`).join('');
+$('stop').onchange=renderBus;
+renderBus();setInterval(()=>{renderTimes();tickMap()},1000);
+</script></body></html>
