@@ -7,16 +7,16 @@ relation["route"~"^(bus|tram)$"]${B}->.r;
 node(r.r);out body qt;
 node["highway"="bus_stop"]["name"]${B};out body qt;
 node["railway"="tram_stop"]["name"]${B};out body qt;`;
-const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const EP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 async function get(){
-  for(let i=0;i<6;i++){
-    const ep=EP[i%2];
+  for(let i=0;i<12;i++){
+    const ep=EP[i%EP.length];
     try{
       const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(Q),headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'vlad-bus-app'}});
       if(r.ok)return await r.json();
       console.log(ep,r.status);
     }catch(e){console.log(ep,e.message)}
-    await new Promise(r=>setTimeout(r,8000));
+    await new Promise(r=>setTimeout(r,5000+i*2000));
   }
   throw new Error('overpass failed');
 }
