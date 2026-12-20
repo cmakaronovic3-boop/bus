@@ -23,17 +23,22 @@ select option{color:#000}
 .row{display:flex;justify-content:space-between;align-items:center;padding:13px 4px;border-top:1px solid #232327}
 .row b{font-size:18px}.row span{color:var(--mut)}
 .note{color:var(--mut);font-size:12px;text-align:center;padding:6px 0 24px}
-#stop{width:100%;padding:14px;border-radius:14px;border:1px solid #2a2a2f;background:#000;color:#fff;font-size:16px;outline:none}#stop:focus{border-color:var(--ac)}#res{max-height:240px;overflow:auto;margin-top:6px}.opt{padding:12px 6px;border-top:1px solid #232327;cursor:pointer}.opt:active{background:#1a1a1d}
-.tabs{display:flex;gap:8px;margin-bottom:16px}.tab{flex:1;text-align:center;padding:12px;border-radius:14px;background:#111113;border:1px solid #232327;color:var(--mut);font-weight:600;cursor:pointer}.tab.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#04222a;border-color:transparent}
+#stop,#iq{width:100%;padding:14px;border-radius:14px;border:1px solid #2a2a2f;background:#000;color:#fff;font-size:16px;outline:none}#stop:focus,#iq:focus{border-color:var(--ac)}#res{max-height:240px;overflow:auto;margin-top:6px}.opt{padding:12px 6px;border-top:1px solid #232327;cursor:pointer}.opt:active{background:#1a1a1d}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tab,.ft{flex:1;text-align:center;padding:12px 4px;font-size:14px;border-radius:14px;background:#111113;border:1px solid #232327;color:var(--mut);font-weight:600;cursor:pointer}.tab.on,.ft.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#04222a;border-color:transparent}
+.rt{border-top:1px solid #232327}.rh{display:flex;align-items:center;gap:12px;padding:12px 2px;cursor:pointer}.rh>span{color:var(--mut)}.bd{min-width:52px;text-align:center;padding:8px 10px;border-radius:12px;font-weight:800;background:#000;border:1px solid #2a2a2f}.bd.tr{border-color:var(--ac2);color:var(--ac2)}.rh .t{flex:1;font-size:14px}.rh small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.rb{padding:0 2px 12px}.dir{margin-top:10px}.dir h4{margin:0 0 6px;font-size:13px;color:var(--ac)}.meta{color:var(--mut);font-size:12px;margin-bottom:8px}.st{display:flex;gap:10px;padding:7px 0;font-size:15px;cursor:pointer;border-top:1px solid #17171a}.st i{font-style:normal;color:var(--mut);min-width:26px;text-align:right}
 </style></head><body>
 <header><h1>🚌 Транспорт <span>Владивостока</span></h1><div class="sub">Выбери остановку и транспорт</div></header>
-<div class="tabs"><div class="tab on" data-m="bus">🚌 Автобусы</div><div class="tab" data-m="tram">🚋 Трамваи</div></div>
+<div class="tabs"><div class="tab on" data-m="bus">🚌 Автобусы</div><div class="tab" data-m="tram">🚋 Трамваи</div><div class="tab" data-m="info">📋 Маршруты</div></div>
+<div id="main">
 <div class="card"><label>Остановка</label><input id="stop" placeholder="Начните вводить название…" autocomplete="off"><div id="res"></div></div>
 <div class="card"><label id="lb">Автобус (необязательно)</label><div class="chips" id="bus"></div></div>
 <div class="card" style="padding:8px"><svg id="map" viewBox="0 0 340 250" style="width:100%;display:block;border-radius:16px"></svg></div>
 <div class="card big"><div class="n" id="n">—</div><div class="u" id="u">до прибытия</div></div>
 <div class="card" id="list"></div>
+</div>
+<div id="info" style="display:none"><div class="card"><input id="iq" placeholder="Номер маршрута или остановка…" autocomplete="off"><div class="tabs" style="margin:12px 0 0"><div class="ft on" data-f="all">Все</div><div class="ft" data-f="bus">Автобусы</div><div class="ft" data-f="tram">Трамваи</div></div></div><div class="card" id="ilist"></div></div>
 <div class="note">Время считается по расписанию (Bustime, OpenStreetMap), а не по GPS автобуса.</div>
+<script src="info.js"></script>
 <script>
 // Данные: маршруты → остановки, интервал (мин), первый рейс (мин от полуночи), последний
 let ROUTES={
@@ -128,9 +133,10 @@ $('stop').oninput=()=>{const q=$('stop').value.trim().toLowerCase(),m=q?STOPS.fi
 function setStops(){const s=new Set();for(const r of Object.values(ROUTES))if((r.t||'bus')===mode)r.stops.forEach(x=>s.add(x));(mode==='tram'?TEXTRA:EXTRA).forEach(x=>s.add(x));STOPS=[...s].sort((a,b)=>a.localeCompare(b,'ru'))}
 function setMode(m){mode=m;bus=null;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.m===m));$('lb').textContent=T[m].lb+' (необязательно)';setStops();$('stop').value=m==='bus'&&STOPS.includes('Железнодорожный вокзал')?'Железнодорожный вокзал':STOPS[0]||'';$('res').replaceChildren();renderBus()}
 async function init(){
- try{const d=await (await fetch('data.json')).json();if(d.routes&&Object.keys(d.routes).length)ROUTES=d.routes;if(d.stops)EXTRA=d.stops;if(d.tstops)TEXTRA=d.tstops}catch(e){}
- document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setMode(t.dataset.m));
- setMode('bus');setInterval(()=>{renderTimes();tickMap()},1000);
+ try{const d=await (await fetch('data.json')).json();if(d.routes&&Object.keys(d.routes).length){ROUTES=d.routes;LIVE=true}if(d.stops)EXTRA=d.stops;if(d.tstops)TEXTRA=d.tstops}catch(e){}
+ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>t.dataset.m==='info'?showInfo():(setInfo(false),setMode(t.dataset.m)));
+ initInfo();
+ setMode('bus');setInterval(()=>{if(!info){renderTimes();tickMap()}},1000);
 }
 init();
 </script></body></html>
