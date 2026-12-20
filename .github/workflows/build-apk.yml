@@ -16,6 +16,9 @@ jobs:
       - name: Fetch Vladivostok stops and routes (OpenStreetMap)
         run: node scripts/fetch-data.js
         continue-on-error: true
+      - name: Fetch timetables (Bustime)
+        run: node scripts/fetch-busti.js
+        continue-on-error: true
       - run: npx cap add android
       - name: App icon
         run: |

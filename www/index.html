@@ -33,7 +33,7 @@ select option{color:#000}
 <div class="card" style="padding:8px"><svg id="map" viewBox="0 0 340 250" style="width:100%;display:block;border-radius:16px"></svg></div>
 <div class="card big"><div class="n" id="n">—</div><div class="u" id="u">до прибытия</div></div>
 <div class="card" id="list"></div>
-<div class="note">Расписание ориентировочное. Подключение реального API — в функции <code>getArrivals()</code>.</div>
+<div class="note">Время считается по расписанию (Bustime, OpenStreetMap), а не по GPS автобуса.</div>
 <script>
 // Данные: маршруты → остановки, интервал (мин), первый рейс (мин от полуночи), последний
 let ROUTES={
@@ -49,10 +49,11 @@ let STOPS=[],EXTRA=[],TEXTRA=[],mode='bus';
 const T={bus:{n:'автобус',g:'автобуса',all:'автобусы',lb:'Автобус'},tram:{n:'трамвай',g:'трамвая',all:'трамваи',lb:'Трамвай'}};
 const $=id=>document.getElementById(id);
 let bus=null;
-function getArrivals(stop,route){ // ← заменить на запрос к реальному API
- const r=ROUTES[route],off=r.stops.indexOf(stop)*3,d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,out=[];
- for(let t=r.s+off;t<=r.e+off&&out.length<5;t+=r.h) if(t>=now-0.5) out.push(t);
- return out.map(t=>({f:Math.max(0,t-now),min:Math.max(0,Math.round(t-now)),at:String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')}));
+function getArrivals(stop,route){
+ const r=ROUTES[route],d=new Date(),now=d.getHours()*60+d.getMinutes()+d.getSeconds()/60,c=[];
+ if(r.d){r.d.forEach((x,k)=>{const i=x.stops.indexOf(stop);if(i<0)return;const off=x.T*i/Math.max(1,x.stops.length-1);x.times.forEach(t=>{c.push({c:t+off,k},{c:t+off-1440,k})})})}
+ else{const off=r.stops.indexOf(stop)*3;for(let t=r.s+off;t<=r.e+off;t+=r.h)c.push({c:t,k:0})}
+ return c.filter(x=>x.c>=now-0.5).sort((a,b)=>a.c-b.c).slice(0,5).map(x=>{const R=Math.round(x.c);return{f:Math.max(0,x.c-now),min:Math.max(0,Math.round(x.c-now)),k:x.k,at:String(Math.floor(R/60)%24).padStart(2,'0')+':'+String(R%60).padStart(2,'0')}});
 }
 function busesAt(s){return Object.keys(ROUTES).filter(k=>ROUTES[k].stops.includes(s)&&(ROUTES[k].t||'bus')===mode).sort((a,b)=>a.localeCompare(b,'ru',{numeric:true}))}
 function renderBus(){
@@ -87,14 +88,15 @@ const PATH="M24 214 C70 214 60 130 120 138 S190 210 230 150 S290 70 318 40";
 let MP={},cur=null;
 const cut=(t,k=15)=>t.length>k?t.slice(0,k-1)+'…':t;
 function buildMap(){
- cur=eff();const m=$('map');if(!cur){m.innerHTML='';MP={};return}const r=ROUTES[cur],n=r.stops.length,idx=r.stops.indexOf($('stop').value);
+ cur=eff();const m=$('map');if(!cur){m.innerHTML='';MP={};return}const st0=$('stop').value,r=ROUTES[cur],a0=getArrivals(st0,cur)[0],k=a0?a0.k:Math.max(0,(r.d||[]).findIndex(q=>q.stops.includes(st0))),S=r.d?r.d[k].stops:r.stops,n=S.length,idx=S.indexOf(st0);
+ if(n<2){m.innerHTML='';MP={};return}
  m.innerHTML=`<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#17171a"/></pattern></defs>
  <rect width="340" height="250" fill="#050506"/><rect width="340" height="250" fill="url(#g)"/>
  <path d="M190 250C230 205 290 235 340 195V250Z" fill="#0b1c24"/>
  <path id="road" d="${PATH}" fill="none" stroke="#1f1f23" stroke-width="12" stroke-linecap="round"/>
  <path id="prog" d="${PATH}" fill="none" stroke="#4fd1c5" stroke-width="4" stroke-linecap="round"/>`;
  const road=$('road'),L=road.getTotalLength(),pts=[];let h='';
- r.stops.forEach((st,i)=>{
+ S.forEach((st,i)=>{
   const p=road.getPointAtLength(L*i/(n-1));pts.push(p);
   const sel=i===idx,show=sel||i===0||i===n-1,up=i%2===0;
   if(sel)h+=`<circle cx="${p.x}" cy="${p.y}" r="9" fill="none" stroke="#4fd1c5"><animate attributeName="r" values="9;24" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>`;
@@ -104,13 +106,15 @@ function buildMap(){
  });
  h+=`<g id="bg" style="transition:transform 1s linear"><circle r="17" fill="#4fd1c5" opacity=".2"/><circle r="12" fill="#4fd1c5"/><text y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#04222a">${cur}</text></g>`;
  m.insertAdjacentHTML('beforeend',h);
- MP={road,L,n,idx};
+ MP={road,L,n,idx,k};
 }
 function tickMap(){
- if(eff()!==cur||!MP.road){buildMap()}
+ const st=$('stop').value,ga=()=>cur&&ROUTES[cur]?getArrivals(st,cur)[0]:null;
+ let a=ga();
+ if(eff()!==cur||!MP.road||(a&&ROUTES[cur].d&&a.k!==MP.k)){buildMap();a=ga()}
  if(!MP.road)return;
- const a=getArrivals($('stop').value,cur)[0],{road,L,n,idx}=MP;
- let fr=a?(idx-a.f/3)/(n-1):0;fr=Math.max(0,Math.min(idx/(n-1),fr));
+ const{road,L,n,idx,k}=MP,per=ROUTES[cur].d?ROUTES[cur].d[k].T/(n-1):3;
+ let fr=a?(idx-a.f/per)/(n-1):0;fr=Math.max(0,Math.min(idx/(n-1),fr));
  const p=road.getPointAtLength(L*fr);
  $('bg').style.transform=`translate(${p.x}px,${p.y}px)`;
  $('bg').style.opacity=a?1:.25;
