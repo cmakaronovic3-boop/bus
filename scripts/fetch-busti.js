@@ -66,6 +66,10 @@ if(require.main===module)(async()=>{
   let data={routes:{},stops:[],tstops:[]};
   try{data=JSON.parse(fs.readFileSync('www/data.json','utf8'))}catch(e){}
   Object.assign(data.routes,routes);
+  // остановки берём и из маршрутов busti.me, чтобы не зависеть от OSM
+  const bs=new Set(data.stops||[]),ts=new Set(data.tstops||[]);
+  for(const r of Object.values(data.routes))for(const n of r.stops||[])(r.t==='tram'?ts:bs).add(n);
+  data.stops=[...bs];data.tstops=[...ts];
   fs.writeFileSync('www/data.json',JSON.stringify(data));
   console.log(Object.keys(routes).length+' routes from busti.me, pages visited: '+seen.size);
 })().catch(e=>{console.error(e.message);process.exit(1)});
