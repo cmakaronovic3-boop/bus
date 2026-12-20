@@ -18,6 +18,7 @@ function parse(html){
   const m=title.match(/(Автобус|Трамвай|Троллейбус)\s+(\S+)/);
   if(!m||m[1]==='Троллейбус')return null;
   const tram=m[1]==='Трамвай',key=(tram?'Т':'')+m[2].toUpperCase();
+  html=html.replace(/Текущее время[\s\S]{0,80}?\d{1,2}:\d{2}/g,'');
   const a=html.indexOf('Остановки маршрута'),b=html.indexOf('Популярные маршруты');
   if(a<0)return null;
   const T=+((html.match(/Время в пути:\s*(\d+)\s*мин/)||[])[1]||0);
@@ -34,7 +35,8 @@ function parse(html){
       if(t<g.prev){g.day+=1440;t+=1440}
       g.prev=t;g.times.push(t);
     }else if(g){
-      g.stops.push(x[1].replace(/<[^>]*>/g,'').trim());
+      const nm=x[1].split(/<[^>]*>|\n/).map(t=>t.trim()).filter(Boolean)[0];
+      if(nm&&g.stops[g.stops.length-1]!==nm)g.stops.push(nm);
     }
     prevEnd=re.lastIndex;
   }
@@ -66,10 +68,6 @@ if(require.main===module)(async()=>{
   let data={routes:{},stops:[],tstops:[]};
   try{data=JSON.parse(fs.readFileSync('www/data.json','utf8'))}catch(e){}
   Object.assign(data.routes,routes);
-  // остановки берём и из маршрутов busti.me, чтобы не зависеть от OSM
-  const bs=new Set(data.stops||[]),ts=new Set(data.tstops||[]);
-  for(const r of Object.values(data.routes))for(const n of r.stops||[])(r.t==='tram'?ts:bs).add(n);
-  data.stops=[...bs];data.tstops=[...ts];
   fs.writeFileSync('www/data.json',JSON.stringify(data));
   console.log(Object.keys(routes).length+' routes from busti.me, pages visited: '+seen.size);
 })().catch(e=>{console.error(e.message);process.exit(1)});
